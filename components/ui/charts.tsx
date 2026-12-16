@@ -86,7 +86,14 @@ export function LineChart({
               y2={y}
               style={GRID}
             />
-            <text x={padL - 7} y={y + 3.5} textAnchor="end" fontSize={10} style={AXIS}>
+            <text
+              x={padL - 7}
+              y={y + 3.5}
+              textAnchor="end"
+              fontSize={10}
+              style={AXIS}
+              suppressHydrationWarning
+            >
               {t}
             </text>
           </g>
@@ -101,6 +108,7 @@ export function LineChart({
           textAnchor={i === 0 ? "start" : i === xLabels.length - 1 ? "end" : "middle"}
           fontSize={10}
           style={AXIS}
+          suppressHydrationWarning
         >
           {label}
         </text>
@@ -262,6 +270,7 @@ export function BarChart({
               textAnchor="end"
               fontSize={10}
               style={AXIS}
+              suppressHydrationWarning
             >
               {t}
             </text>
@@ -286,6 +295,7 @@ export function BarChart({
               textAnchor={i === 0 ? "start" : i === xLabels.length - 1 ? "end" : "middle"}
               fontSize={10}
               style={AXIS}
+              suppressHydrationWarning
             >
               {label}
             </text>
