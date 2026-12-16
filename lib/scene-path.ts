@@ -1,10 +1,23 @@
 /**
  * Road geometry for the dc.glb campus, measured from the asphalt mesh
- * "Rectangle308_Material #13208_0", whose quads form one ring road around the
- * plant.
+ * "Rectangle308_Material #13208_0", whose triangles form one closed ring road
+ * around the plant.
  *
  * All values are in dc.glb model units, which the scene treats as metres: the
- * ring road is ~14.6 units wide and the campus footprint is ~291 x 277 units.
+ * campus footprint is ~291 x 277 units.
+ *
+ * The ring is NOT a uniform-width rectangle. Its four sides are 6.4-10 units
+ * wide (measured perpendicular to the kerbs) and the inner corners are
+ * filleted with arcs, so the asphalt is narrowest where it turns. The old
+ * centreline was an inset of the outer corners by a single half-width, which
+ * pushed the car onto the kerb and through the inner-corner walls.
+ *
+ * `ROAD_CENTERLINE` below was sampled from the actual mesh: along rays cast
+ * from the campus centre, each point sits where the distance to the nearest
+ * non-asphalt cell is largest (medial line of the ring), then simplified to
+ * its corner-defining vertices. Every point keeps at least ~3.1 units of
+ * clearance on both sides, enough for the 2.8-unit-wide car to stay on the
+ * asphalt for the whole lap.
  */
 
 export type Vec2 = { x: number; z: number };
@@ -12,29 +25,66 @@ export type Vec2 = { x: number; z: number };
 /** Top of the asphalt in dc.glb model space; the car's wheels rest here. */
 export const ROAD_SURFACE_Y = 0.114;
 
-/** Half the ring-road width, so the centreline keeps the car clear of both kerbs. */
-export const ROAD_HALF_WIDTH = 7.3;
-
-/** Outer corners of the ring road, ordered around the loop. */
-const ROAD_OUTER: Vec2[] = [
-  { x: -12.32, z: 113.65 },
-  { x: 124.68, z: 240.66 },
-  { x: 278.96, z: 101.83 },
-  { x: 154.5, z: -36.47 },
-];
-
 /**
- * Corner radius used to round the loop. Rounded corners move the centreline
- * inward by ~`0.414 * radius`; with the half width at 7.3 this keeps the car on
- * the asphalt while the corners stay wide enough to drive smoothly.
+ * Control points of the ring-road centreline, ordered around the loop
+ * (left corner -> top corner -> right corner -> bottom corner). The first and
+ * last points are neighbours on the closed loop.
  */
-const CORNER_RADIUS = 8;
+const ROAD_CENTERLINE: Vec2[] = [
+  { x: -3.6, z: 111.66 },
+  { x: -4.74, z: 113.56 },
+  { x: -4.76, z: 114.91 },
+  { x: -1.83, z: 120.09 },
+  { x: 0.54, z: 122.92 },
+  { x: 98.25, z: 231.49 },
+  { x: 101.14, z: 233.76 },
+  { x: 103.2, z: 234.52 },
+  { x: 121.71, z: 235.57 },
+  { x: 123.15, z: 235.35 },
+  { x: 125.54, z: 233.65 },
+  { x: 142.17, z: 218.81 },
+  { x: 148.47, z: 212.55 },
+  { x: 151.96, z: 209.88 },
+  { x: 181.89, z: 182.97 },
+  { x: 184.29, z: 180.45 },
+  { x: 187.75, z: 175.27 },
+  { x: 193.43, z: 172.32 },
+  { x: 197.37, z: 169.05 },
+  { x: 228.0, z: 141.48 },
+  { x: 229.96, z: 139.31 },
+  { x: 232.33, z: 137.61 },
+  { x: 267.07, z: 106.33 },
+  { x: 269.11, z: 104.2 },
+  { x: 270.76, z: 101.83 },
+  { x: 270.82, z: 101.21 },
+  { x: 268.91, z: 98.1 },
+  { x: 262.01, z: 90.25 },
+  { x: 159.6, z: -23.47 },
+  { x: 156.86, z: -25.92 },
+  { x: 155.02, z: -27.19 },
+  { x: 153.69, z: -27.65 },
+  { x: 150.17, z: -26.56 },
+  { x: 144.78, z: -22.66 },
+  { x: 114.49, z: 4.58 },
+  { x: 111.51, z: 7.72 },
+  { x: 109.2, z: 9.37 },
+  { x: 77.38, z: 38.02 },
+  { x: 75.23, z: 40.08 },
+  { x: 73.44, z: 42.37 },
+  { x: 71.29, z: 46.06 },
+  { x: 65.62, z: 48.84 },
+  { x: 62.15, z: 51.62 },
+  { x: 32.21, z: 78.59 },
+  { x: 30.35, z: 80.76 },
+  { x: 27.46, z: 82.88 },
+  { x: 0.36, z: 107.29 },
+];
 
 /** Arc-length spacing of the sampled centreline, in model units. */
 const SAMPLE_STEP = 0.75;
 
 /** Smoothing passes applied after the loop is uniformly sampled. */
-const SMOOTH_PASSES = 3;
+const SMOOTH_PASSES = 2;
 
 export type RoadPath = {
   /** Closed loop of centreline samples, evenly spaced along the loop. */
@@ -55,106 +105,6 @@ export type RoadSample = {
 
 function distance(a: Vec2, b: Vec2): number {
   return Math.hypot(b.x - a.x, b.z - a.z);
-}
-
-function signedArea(poly: Vec2[]): number {
-  let area = 0;
-  for (let i = 0; i < poly.length; i += 1) {
-    const p = poly[i];
-    const q = poly[(i + 1) % poly.length];
-    area += p.x * q.z - q.x * p.z;
-  }
-  return area / 2;
-}
-
-/** Move every edge of the polygon inward by `distance`. */
-function insetPolygon(poly: Vec2[], distance: number): Vec2[] {
-  const sign = signedArea(poly) > 0 ? 1 : -1;
-  const count = poly.length;
-  const out: Vec2[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const prev = poly[(i - 1 + count) % count];
-    const cur = poly[i];
-    const next = poly[(i + 1) % count];
-
-    const normal = (a: Vec2, b: Vec2): Vec2 => {
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const len = Math.hypot(dx, dz) || 1;
-      return { x: (-dz / len) * sign, z: (dx / len) * sign };
-    };
-
-    const n1 = normal(prev, cur);
-    const n2 = normal(cur, next);
-    let bx = n1.x + n2.x;
-    let bz = n1.z + n2.z;
-    const blen = Math.hypot(bx, bz) || 1;
-    bx /= blen;
-    bz /= blen;
-
-    const cosHalf = Math.max(bx * n1.x + bz * n1.z, 0.2);
-    const scale = distance / cosHalf;
-    out.push({ x: cur.x + bx * scale, z: cur.z + bz * scale });
-  }
-
-  return out;
-}
-
-/** Replace every corner with a circular arc of at most `radius`. */
-function roundCorners(poly: Vec2[], radius: number): Vec2[] {
-  const count = poly.length;
-  const out: Vec2[] = [];
-
-  for (let i = 0; i < count; i += 1) {
-    const prev = poly[(i - 1 + count) % count];
-    const cur = poly[i];
-    const next = poly[(i + 1) % count];
-
-    const inLen = distance(prev, cur) || 1;
-    const outLen = distance(cur, next) || 1;
-    // `u` arrives at the corner, `v` leaves it.
-    const u = { x: (cur.x - prev.x) / inLen, z: (cur.z - prev.z) / inLen };
-    const v = { x: (next.x - cur.x) / outLen, z: (next.z - cur.z) / outLen };
-
-    const turn = Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.z * v.z)));
-    if (turn < 1e-3) {
-      out.push({ x: cur.x, z: cur.z });
-      continue;
-    }
-
-    const tanHalf = Math.tan(turn / 2);
-    const maxTangent = 0.45 * Math.min(inLen, outLen);
-    const r = Math.min(radius, maxTangent / Math.max(tanHalf, 1e-6));
-    const tangent = r * tanHalf;
-
-    const start = { x: cur.x - u.x * tangent, z: cur.z - u.z * tangent };
-    const end = { x: cur.x + v.x * tangent, z: cur.z + v.z * tangent };
-
-    // Centre sits on the bisector of the turn, `r / sin(turn / 2)` from the corner.
-    const bisX = v.x - u.x;
-    const bisZ = v.z - u.z;
-    const bisLen = Math.hypot(bisX, bisZ) || 1;
-    const centreDist = r / Math.max(Math.sin(turn / 2), 1e-6);
-    const cx = cur.x + (bisX / bisLen) * centreDist;
-    const cz = cur.z + (bisZ / bisLen) * centreDist;
-
-    const a1 = Math.atan2(start.z - cz, start.x - cx);
-    const a2 = Math.atan2(end.z - cz, end.x - cx);
-    let sweep = a2 - a1;
-    while (sweep > Math.PI) sweep -= Math.PI * 2;
-    while (sweep < -Math.PI) sweep += Math.PI * 2;
-
-    // One step per unit of arc keeps the corner round at this model scale.
-    const arcSteps = Math.max(6, Math.min(64, Math.ceil(Math.abs(sweep) * r)));
-
-    for (let s = 0; s <= arcSteps; s += 1) {
-      const a = a1 + (sweep * s) / arcSteps;
-      out.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r });
-    }
-  }
-
-  return out;
 }
 
 /**
@@ -242,10 +192,8 @@ let cached: RoadPath | null = null;
 /** Centreline of the ring road, built once and reused. */
 export function buildRoadPath(): RoadPath {
   if (cached) return cached;
-  const centre = insetPolygon(ROAD_OUTER, ROAD_HALF_WIDTH);
-  const rounded = roundCorners(centre, CORNER_RADIUS);
   // Uniform spacing first, then smoothing: the other order kinks every corner.
-  const sampled = resample(rounded, SAMPLE_STEP);
+  const sampled = resample(ROAD_CENTERLINE, SAMPLE_STEP);
   cached = withArcLength(smoothLoop(sampled, SMOOTH_PASSES));
   return cached;
 }

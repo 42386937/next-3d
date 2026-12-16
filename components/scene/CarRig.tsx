@@ -10,8 +10,9 @@ const CAR_URL = "/car.glb";
 /**
  * car.glb is ~4.4 units long with its nose on +Z and its tyre contact patch on
  * y = 0, so the root group only needs the road surface height and the heading.
- * The ring road is ~14.6 units wide, which makes a 1:1 car too small to read in
- * the overview; this keeps it visible while it stays comfortably on the asphalt.
+ * The ring road is 6.4-10 units wide (narrowest on the inner corners), which
+ * makes a 1:1 car hard to read in the overview; at 1.5x the car is ~2.8 units
+ * wide and still clears both kerbs on the narrowest stretch.
  */
 export const CAR_SCALE = 1.5;
 
