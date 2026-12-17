@@ -140,3 +140,16 @@ body {
     transparent 3px 7px
   );
 }
+
+/*
+ * The dashboard stage is a fixed 1920x1080 layout shrunk with a CSS `scale()`
+ * transform. R3F measures the canvas with getBoundingClientRect (which already
+ * includes that scale) and writes the measured size back as inline px, so the
+ * canvas ends up scaled twice: it shrinks to the top-left of the stage and the
+ * model drifts off-centre. Pin the canvas to its 100% wrapper so the buffer
+ * size R3F computes is exactly what fills the stage.
+ */
+[data-scene-root] canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
